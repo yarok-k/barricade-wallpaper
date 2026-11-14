@@ -42,12 +42,9 @@ fn main() -> Result<(), anyhow::Error> {
 
         let mut st = state.borrow_mut();
 
-        if let Some(p) = &path {
-            st.path = Some(p.clone());
-        }
-
         if !st.started {
-            // Первый запуск: окна на все текущие мониторы
+            // Первый запуск: окна на все текущие мониторы (без картинки,
+            // чтобы неудачная загрузка не мешала созданию окон)
             st.started = true;
             let display = gdk::Display::default().expect("Нет gdk::Display");
 
@@ -76,13 +73,12 @@ fn main() -> Result<(), anyhow::Error> {
                     }
                 });
             });
-        } else if let Some(p) = &path {
-            // Процесс уже запущен: меняем картинку на всех мониторах
-            for (_, _, ui) in &st.items {
-                if let Err(e) = ui.set_wallpaper(p) {
-                    eprintln!("Не удалось загрузить {p}: {e}");
-                    return 1;
-                }
+        }
+
+        // И первый, и последующие запуски: применяем картинку одинаково
+        if let Some(p) = &path {
+            if !apply_wallpaper(&mut st, p) {
+                return 1;
             }
         }
         0
@@ -97,6 +93,20 @@ fn add_monitor(app: &Application, st: &mut Wallpapers, monitor: gdk::Monitor) {
         Ok((win, ui)) => st.items.push((monitor, win, ui)),
         Err(e) => eprintln!("Ошибка UI: {e}"),
     }
+}
+
+fn apply_wallpaper(st: &mut Wallpapers, path: &str) -> bool {
+    let mut ok = true;
+    for (_, _, ui) in &st.items {
+        if let Err(e) = ui.set_wallpaper(path) {
+            eprintln!("Не удалось загрузить {path}: {e}");
+            ok = false;
+        }
+    }
+    if ok {
+        st.path = Some(path.to_string());
+    }
+    ok
 }
 
 fn create_window(
