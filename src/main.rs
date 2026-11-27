@@ -28,7 +28,7 @@ fn main() -> Result<(), anyhow::Error> {
     let state = Rc::new(RefCell::new(Wallpapers::default()));
 
     app.connect_command_line(move |app, cmd| {
-        let path = match lib::flags::parse(cmd.arguments(), cmd.cwd()) {
+        let parsed = match lib::flags::parse(cmd.arguments(), cmd.cwd()) {
             Ok(p) => p,
             Err(e) => {
                 if e.use_stderr() {
@@ -73,15 +73,26 @@ fn main() -> Result<(), anyhow::Error> {
                     }
                 });
             });
+        } else if parsed.update {
+            // Пересобираем окна на всех актуальных мониторах
+            rebuild_windows(app, &mut st);
         }
 
-        // И первый, и последующие запуски: применяем картинку одинаково
-        if let Some(p) = &path {
-            if !apply_wallpaper(&mut st, p) {
+        // Применяем новую картинку (если передан -f) или восстанавливаем текущую после -u
+        let target_path: Option<String> = parsed.file.or_else(|| {
+            if parsed.update {
+                st.path.clone()
+            } else {
+                None
+            }
+        });
+
+        if let Some(p) = target_path {
+            if !apply_wallpaper(&mut st, &p) {
                 return 1;
             }
         }
-        0
+    0
     });
 
     app.run();
@@ -137,4 +148,21 @@ fn create_window(
     let ui = Ui::new(&win, app, path)?;
     win.show_all();
     Ok((win, ui))
+}
+
+fn rebuild_windows(app: &Application, st: &mut Wallpapers) {
+    for (_, win, _) in st.items.drain(..) {
+        win.close();
+    }
+
+    let Some(display) = gdk::Display::default() else {
+        eprintln!("Нет gdk::Display");
+        return;
+    };
+
+    for i in 0..display.n_monitors() {
+        if let Some(m) = display.monitor(i) {
+            add_monitor(app, st, m);
+        }
+    }
 }

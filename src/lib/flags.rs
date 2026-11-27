@@ -8,6 +8,16 @@ pub struct Args {
     /// Путь до файла с обоями (поддерживаются ~, . и ..)
     #[arg(short, long, value_name = "FILE")]
     pub file: Option<PathBuf>,
+
+    /// Пересобрать окна обоев на всех подключённых мониторах
+    #[arg(short = 'u', long = "update")]
+    pub update: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct ParsedArgs {
+    pub file: Option<String>,
+    pub update: bool,
 }
 
 /// `~` и `~/...` -> $HOME. Форма `~user` не поддерживается.
@@ -39,11 +49,11 @@ fn normalize(p: &Path) -> PathBuf {
     out
 }
 
-/// Разбирает аргументы и возвращает абсолютный нормализованный путь (если задан -f).
+/// Разбирает аргументы и возвращает нормализованный путь (если задан -f) и флаг -u.
 /// `cwd` нужен, потому что второй процесс может быть запущен из другой папки.
-pub fn parse(args: Vec<OsString>, cwd: Option<PathBuf>) -> Result<Option<String>, clap::Error> {
+pub fn parse(args: Vec<OsString>, cwd: Option<PathBuf>) -> Result<ParsedArgs, clap::Error> {
     let args = Args::try_parse_from(args)?;
-    Ok(args.file.map(|p| {
+    let file = args.file.map(|p| {
         let p = expand_tilde(&p);
         let abs = if p.is_absolute() {
             p
@@ -51,5 +61,10 @@ pub fn parse(args: Vec<OsString>, cwd: Option<PathBuf>) -> Result<Option<String>
             cwd.unwrap_or_default().join(p)
         };
         normalize(&abs).to_string_lossy().into_owned()
-    }))
+    });
+
+    Ok(ParsedArgs {
+        file,
+        update: args.update,
+    })
 }
